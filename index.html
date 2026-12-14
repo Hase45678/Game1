@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Neon Breakout" />
+  <link id="ico" rel="apple-touch-icon" href="" />
+  <title>Neon Breakout Ultimate</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { margin: 0; overflow: hidden; background: #09090e; color: #00ff00; user-select: none; touch-action: none; }
+    #bar {
+      position: fixed; top: env(safe-area-inset-top, 10px); left: 14px; right: 14px; height: 44px;
+      display: flex; justify-content: space-between; align-items: center;
+      font-weight: 800; font-size: 14px; text-shadow: 0 0 8px currentColor; z-index: 9;
+    }
+    #t { cursor: pointer; padding: 6px 10px; border-radius: 8px; background: rgba(0,0,0,0.45); border: 1px solid rgba(255,255,255,0.08); }
+    button {
+      background: #050508; color: inherit; border: 1.5px solid currentColor;
+      border-radius: 8px; padding: 8px 10px; font-weight: 800; font-size: 13px; cursor: pointer;
+    }
+    button:active { filter: brightness(1.4); transform: scale(0.96); }
+    #dm {
+      display: none; position: fixed; top: calc(env(safe-area-inset-top, 10px) + 50px); right: 14px;
+      width: 270px; max-height: 76vh; overflow-y: auto; background: rgba(5, 5, 10, 0.96);
+      border: 2px solid currentColor; border-radius: 16px; padding: 14px;
+      flex-direction: column; gap: 10px; z-index: 20; font-size: 14px; box-shadow: 0 0 25px rgba(0,0,0,0.9);
+    }
+    #search {
+      width: 100%; background: #000; color: inherit; border: 1.5px solid currentColor;
+      border-radius: 8px; padding: 8px; font-size: 14px; font-weight: bold; outline: none;
+    }
+    label { display: flex; align-items: center; gap: 10px; white-space: nowrap; font-weight: 700; cursor: pointer; }
+    input[type="checkbox"] { width: 18px; height: 18px; accent-color: #00ff00; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .full { grid-column: span 2; }
+  </style>
+</head>
+<body>
+  <div id="bar">
+    <span id="t">Lvl 1 | 0 Pkt | HI 0</span>
+    <div style="display:flex; gap:8px; align-items:center;">
+      <input type="color" id="k" value="#00ff00" style="width:32px; height:32px; border:none; background:none; cursor:pointer;" title="Neon-Farbe">
+    </div>
+  </div>
+
+  <div id="dm">
+    <div style="display:flex; justify-content:space-between; align-items:center; font-weight:900;">
+      <span>🛠️ SECRET DEV MENU</span>
+      <button onclick="dm.style.display='none'" style="padding:3px 8px;">✕</button>
+    </div>
+    <input id="search" placeholder="🔍 Cheat suchen..." oninput="filterCheats(this.value)" />
+    <div id="cb" style="display:flex; flex-direction:column; gap:8px;"></div>
+    <div class="grid">
+      <button onclick="addB(10)">+10 Bälle</button>
+      <button onclick="addB(100)">+100 Bälle</button>
+      <button onclick="addB(500)">+500 Bälle 🔥</button>
+      <button onclick="balls.slice(0,250).forEach(o=>balls.push({x:o.x,y:o.y,vx:-o.vx,vy:o.vy}))">Bälle x2</button>
+      <button onclick="balls=[balls[0]]">1 Ball</button>
+      <button onclick="L++;n()">Level +1</button>
+      <button onclick="L+=10;n()">Level +10</button>
+      <button onclick="L+=50;n()">Level +50</button>
+      <button onclick="b.fill(1)">Refill 🧱</button>
+      <button onclick="S+=10000">+10k Pkt</button>
+      <button onclick="b.fill(0)">Nuke 💥</button>
+      <button onclick="m.fill(0);m[26]=1;m[27]=1;m[31]=1;syncCB()">Reset Mods</button>
+      <button class="full" onclick="L=1;S=0;localStorage.clear();HI=0;m.fill(0);m[26]=1;m[27]=1;m[31]=1;syncCB();n()">🔁 Komplett-Reset</button>
+    </div>
+  </div>
+
+  <canvas id="c"></canvas>
+
+  <script>
+    // App Icon generieren
+    const ic = document.createElement('canvas'); ic.width = ic.height = 180;
+    const ix = ic.getContext('2d'); ix.fillStyle = '#000'; ix.fillRect(0,0,180,180);
+    ix.strokeStyle = '#0f0'; ix.lineWidth = 10; ix.strokeRect(10,10,160,160);
+    ix.fillStyle = '#0f0'; ix.font = 'bold 34px sans-serif'; ix.textAlign = 'center';
+    ix.fillText('BREAK', 90, 82); ix.fillText('OUT', 90, 122);
+    document.getElementById('ico').href = ic.toDataURL();
+
+    // Geheimer DEV-Trigger: 5x schnell auf die Statusleiste tippen oder Taste 'D'
+    let taps = 0, tapTimer = null;
+    const dm = document.getElementById('dm');
+    document.getElementById('t').addEventListener('click', () => {
+      taps++;
+      clearTimeout(tapTimer);
+      tapTimer = setTimeout(() => taps = 0, 1200);
+      if (taps >= 5) {
+        taps = 0;
+        dm.style.display = dm.style.display === 'flex' ? 'none' : 'flex';
+        beep(880, 0.08);
+      }
+    });
+    window.addEventListener('keydown', e => {
+      if (e.key.toLowerCase() === 'd' && document.activeElement.id !== 'search') {
+        dm.style.display = dm.style.display === 'flex' ? 'none' : 'flex';
+      }
+    });
+
+    // Sound Engine
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    function beep(freq, dur = 0.05) {
+      if (!m[31]) return;
+      if (ac.state === 'suspended') ac.resume();
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.frequency.value = freq; o.type = 'triangle';
+      g.gain.setValueAtTime(0.07, ac.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + dur);
+      o.connect(g); g.connect(ac.destination);
+      o.start(); o.stop(ac.currentTime + dur);
+    }
+
+    const c = document.getElementById('c'), x = c.getContext('2d');
+    let W = c.width = innerWidth, H = c.height = innerHeight;
+    window.addEventListener('resize', () => { W = c.width = innerWidth; H = c.height = innerHeight; });
+
+    let L = +(localStorage.getItem('nb_lvl') || 1);
+    let S = +(localStorage.getItem('nb_scr') || 0);
+    let HI = +(localStorage.getItem('nb_hi') || 0);
+    let mainCol = localStorage.getItem('nb_col') || '#00ff00';
+    document.getElementById('k').value = mainCol;
+    document.body.style.color = mainCol;
+
+    document.getElementById('k').oninput = e => {
+      mainCol = e.target.value;
+      document.body.style.color = mainCol;
+      localStorage.setItem('nb_col', mainCol);
+    };
+
+    let pw = 95, p = W / 2 - 47, hue = 0, wt = 0, lt = 0, tk = 0, shake = 0, combo = 1;
+    let drops = [], balls = [], las = [], parts = [], b = [], cols = 5, rows = 3;
+
+    const names = [
+      '⏸️ Spiel Pause', '🤖 Auto-Bot', '🛡️ God-Mode', '🔄 Bälle behalten',
+      '🎯 Zielsuch-Bälle', '🔫 Laser-Kanonen', '🚀 Mega-Laser-Sturm', '🎆 Auto-Ball-Kanone',
+      '💣 Explosions-Blöcke', '☢️ Ketten-Nuke (20%)', '🌀 Schwarzes Loch', '🌍 Schwerkraft',
+      '🪂 Anti-Gravitation', '‼️ Doppel-Schläger', '🛰️ Gigant-Schläger', '↔️ Mega-Schläger',
+      '🔍 Mini-Schläger', '🔥 Power-Ball', '🔵 Riesen-Bälle', '⚡ Zickzack-Bälle',
+      '🪄 Random-Teleport', '🪞 Spiegel-Steuerung', '🚪 Portal-Wände', '🌋 Erdbeben-Screen',
+      '👻 Geister-Blöcke', '🎨 Bunte Reihen', '✨ Neon-Schweif', '💥 Partikel-Effekte',
+      '🧲 Item-Magnet', '🎁 100% Drops', '🚀 Hyper-Speed', '🔊 Retro-Sounds',
+      '🐌 Slow-Motion', '🌈 Rainbow-Mode', '🪩 Disco-Mode', '📐 Hitboxen'
+    ];
+    const m = Array(names.length).fill(0);
+    m[26] = 1; m[27] = 1; m[31] = 1;
+
+    const cb = document.getElementById('cb');
+    names.forEach((v, i) => {
+      const lbl = document.createElement('label');
+      lbl.innerHTML = `<input type="checkbox" ${m[i] ? 'checked' : ''} onchange="m[${i}]=this.checked?1:0"><span>${v}</span>`;
+      cb.appendChild(lbl);
+    });
+    function syncCB() { cb.querySelectorAll('input').forEach((e, i) => e.checked = !!m[i]); }
+    function filterCheats(q) {
+      q = q.toLowerCase();
+      cb.querySelectorAll('label').forEach(l => l.style.display = l.innerText.toLowerCase().includes(q) ? 'flex' : 'none');
+    }
+
+    const spd = () => Math.min(11, 4.2 + L * 0.35);
+    function addB(q) {
+      for (let i = 0; i < q; i++) {
+        balls.push({ x: p + pw / 2, y: H - 70, vx: (Math.random() - 0.5) * spd() * 1.8 || 3, vy: -spd() });
+      }
+    }
+
+    function n() {
+      cols = Math.min(10, 5 + ~~(L / 3));
+      rows = Math.min(3 + L, ~~((H - 230) / 24));
+      b = Array(rows * cols).fill(1);
+      drops = []; las = []; combo = 1;
+      if (!m[3] || !balls.length) {
+        balls = [{ x: p + pw / 2, y: H - 70, vx: spd() * 0.75, vy: -spd() }];
+      }
+      localStorage.setItem('nb_lvl', L);
+    }
+    n();
+
+    function spawnParts(px, py, col, count = 8) {
+      if (!m[27] || parts.length > 300) return;
+      for (let i = 0; i < count; i++) {
+        parts.push({ x: px, y: py, vx: (Math.random() - 0.5) * 7, vy: (Math.random() - 0.5) * 7, life: 22, col });
+      }
+    }
+
+    function hit(i, col) {
+      if (!b[i]) return;
+      b[i] = 0;
+      S += 10 * combo;
+      combo = Math.min(10, combo + 1);
+      shake = Math.min(8, shake + 2.5);
+      beep(420 + combo * 45, 0.045);
+
+      const bw = (W - 16) / cols;
+      const bx = 8 + (i % cols) * bw + bw / 2;
+      const by = 68 + ~~(i / cols) * 24 + 10;
+      spawnParts(bx, by, col, 9);
+
+      if (m[29] || Math.random() < 0.14) {
+        const types = ['W', 'M', 'L'];
+        drops.push({ x: bx, y: by, vy: 2.8, type: types[~~(Math.random() * types.length)] });
+      }
+
+      if (m[8] || (m[9] && Math.random() < 0.2)) {
+        [i - 1, i + 1, i - cols, i + cols].forEach(j => {
+          if (j >= 0 && j < b.length && b[j]) { b[j] = 0; S += 10; }
+        });
+      }
+      if (S > HI) { HI = S; localStorage.setItem('nb_hi', HI); }
+      localStorage.setItem('nb_scr', S);
+    }
+    // Touch & Maus Steuerung
+    const movePaddle = clientX => {
+      p = (m[21] ? W - clientX : clientX) - pw / 2;
+      p = Math.max(0, Math.min(W - pw, p));
+    };
+    c.addEventListener('touchmove', e => { e.preventDefault(); movePaddle(e.touches[0].clientX); }, { passive: false });
+    c.addEventListener('touchstart', e => { movePaddle(e.touches[0].clientX); }, { passive: true });
+    c.addEventListener('mousemove', e => { if (!m[1]) movePaddle(e.clientX); });
+
+    function loop() {
+      requestAnimationFrame(loop);
+      hue = (hue + 2.5) % 360;
+      const activeCol = m[33] ? `hsl(${hue}, 100%, 55%)` : mainCol;
+      document.body.style.color = activeCol;
+      document.body.style.background = m[34] ? `hsl(${(hue * 3) % 360}, 65%, 10%)` : '#09090e';
+
+      if (m[0]) return;
+      tk++;
+
+      // Screen Shake
+      if (shake > 0) {
+        c.style.transform = `translate(${(Math.random() - 0.5) * shake}px, ${(Math.random() - 0.5) * shake}px)`;
+        shake *= 0.85;
+        if (shake < 0.3) shake = 0;
+      } else if (m[23]) {
+        c.style.transform = `translate(${Math.random() * 8 - 4}px, ${Math.random() * 8 - 4}px)`;
+      } else {
+        c.style.transform = 'none';
+      }
+
+      // Hintergrund / Schweif
+      if (m[26]) {
+        x.fillStyle = 'rgba(9, 9, 14, 0.28)';
+        x.fillRect(0, 0, W, H);
+      } else {
+        x.clearRect(0, 0, W, H);
+      }
+
+      // Schlägerbreite & Timer
+      pw = m[14] ? W * 0.85 : m[16] ? 40 : (m[15] || wt > 0) ? 165 : Math.max(55, 100 - L * 1.2);
+      if (wt > 0) wt--;
+      if (lt > 0) lt--;
+
+      // Auto-Bot
+      if (m[1] && balls.length) {
+        const lowest = balls.reduce((a, b) => (b.y > a.y ? b : a), balls[0]);
+        p += (lowest.x - pw / 2 - p) * 0.25;
+      }
+      p = Math.max(0, Math.min(W - pw, p));
+
+      // Laser schießen
+      if ((m[5] || m[6] || lt > 0) && tk % (m[6] ? 4 : 16) === 0) {
+        las.push({ x: p + 8, y: H - 56 }, { x: p + pw - 8, y: H - 56 });
+        beep(920, 0.02);
+      }
+      if (m[7] && tk % 8 === 0) addB(1);
+
+      // Blöcke zeichnen
+      const bw = (W - 16) / cols;
+      let alive = 0;
+      for (let i = 0; i < b.length; i++) {
+        if (!b[i]) continue;
+        alive++;
+        const r = ~~(i / cols), cl = i % cols;
+        const bx = 8 + cl * bw + 2, by = 68 + r * 24;
+        const bCol = m[25] ? `hsl(${(r * 45 + hue) % 360}, 95%, 55%)` : activeCol;
+        x.globalAlpha = m[24] ? 0.35 + Math.sin(tk * 0.1 + i) * 0.25 : 1;
+        x.fillStyle = bCol;
+        x.shadowBlur = 10; x.shadowColor = bCol;
+        x.beginPath(); x.roundRect(bx, by, bw - 4, 19, 5); x.fill();
+      }
+      x.globalAlpha = 1; x.shadowBlur = 0;
+
+      if (alive === 0) {
+        L++; beep(700, 0.15); n();
+      }
+
+      // Laser bewegen & Kollision
+      x.fillStyle = '#ff2a55';
+      for (let i = las.length - 1; i >= 0; i--) {
+        const l = las[i];
+        l.y -= 12;
+        x.fillRect(l.x - 2, l.y, 4, 14);
+        const cl = ~~((l.x - 8) / bw), r = ~~((l.y - 68) / 24);
+        const idx = r * cols + cl;
+        if (r >= 0 && r < rows && cl >= 0 && cl < cols && b[idx]) {
+          hit(idx, activeCol);
+          las.splice(i, 1);
+          continue;
+        }
+        if (l.y < 50) las.splice(i, 1);
+      }
+
+      // Power-Up Drops
+      for (let i = drops.length - 1; i >= 0; i--) {
+        const d = drops[i];
+        if (m[28]) d.x += (p + pw / 2 - d.x) * 0.08;
+        d.y += d.vy;
+        const dCol = d.type === 'W' ? '#00e5ff' : d.type === 'M' ? '#ffea00' : '#ff2a55';
+        x.fillStyle = dCol; x.shadowBlur = 8; x.shadowColor = dCol;
+        x.beginPath(); x.roundRect(d.x - 13, d.y - 9, 26, 18, 6); x.fill();
+        x.shadowBlur = 0; x.fillStyle = '#000'; x.font = 'bold 11px sans-serif'; x.textAlign = 'center';
+        x.fillText(d.type, d.x, d.y + 4);
+
+        if (d.y >= H - 58 && d.y <= H - 35 && d.x >= p && d.x <= p + pw) {
+          beep(780, 0.08);
+          if (d.type === 'W') wt = 600;
+          if (d.type === 'M') addB(2);
+          if (d.type === 'L') lt = 480;
+          drops.splice(i, 1);
+        } else if (d.y > H) {
+          drops.splice(i, 1);
+        }
+      }
+
+      // Schläger zeichnen
+      x.fillStyle = activeCol; x.shadowBlur = 14; x.shadowColor = activeCol;
+      x.beginPath(); x.roundRect(p, H - 52, pw, 13, 7); x.fill();
+      if (m[13]) { x.beginPath(); x.roundRect(p, H - 82, pw, 10, 5); x.fill(); }
+      x.shadowBlur = 0;
+
+      // Bälle bewegen
+      const steps = m[30] ? 2 : 1;
+      const slow = m[32] ? 0.5 : 1;
+      const rad = m[18] ? 13 : 6;
+
+      for (let s = 0; s < steps; s++) {
+        for (let i = balls.length - 1; i >= 0; i--) {
+          const o = balls[i];
+          if (m[11]) o.vy += 0.12;
+          if (m[12]) o.vy -= 0.08;
+          if (m[19] && tk % 12 === 0) o.vx += (Math.random() - 0.5) * 4;
+          if (m[20] && Math.random() < 0.01) { o.x = Math.random() * W; o.y = H / 2; }
+          if (m[10]) { o.vx += (W / 2 - o.x) * 0.002; o.vy += (H / 2 - o.y) * 0.002; }
+          if (m[4]) {
+            const target = b.findIndex(v => v === 1);
+            if (target !== -1) {
+              const tx = 8 + (target % cols) * bw + bw / 2;
+              const ty = 68 + ~~(target / cols) * 24;
+              o.vx += (tx - o.x) * 0.004; o.vy += (ty - o.y) * 0.004;
+            }
+          }
+
+          o.x += o.vx * slow;
+          o.y += o.vy * slow;
+
+          // Wände
+          if (m[22]) {
+            if (o.x < 0) o.x = W; else if (o.x > W) o.x = 0;
+          } else {
+            if (o.x < rad) { o.x = rad; o.vx = Math.abs(o.vx); beep(300, 0.02); }
+            if (o.x > W - rad) { o.x = W - rad; o.vx = -Math.abs(o.vx); beep(300, 0.02); }
+          }
+          if (o.y < 54 + rad) { o.y = 54 + rad; o.vy = Math.abs(o.vy); beep(300, 0.02); }
+
+          // Schläger-Kollision
+          const hitPad = (py) => o.y + rad >= py && o.y - rad <= py + 13 && o.x >= p - rad && o.x <= p + pw + rad && o.vy > 0;
+          if (hitPad(H - 52) || (m[13] && hitPad(H - 82))) {
+            const rel = (o.x - (p + pw / 2)) / (pw / 2);
+            const speed = Math.hypot(o.vx, o.vy);
+            o.vx = rel * speed * 0.95;
+            o.vy = -Math.max(3, Math.sqrt(Math.max(4, speed * speed - o.vx * o.vx)));
+            combo = 1;
+            beep(360, 0.04);
+          }
+
+          // Block-Kollision
+          const cl = ~~((o.x - 8) / bw), r = ~~((o.y - 68) / 24);
+          const idx = r * cols + cl;
+          if (r >= 0 && r < rows && cl >= 0 && cl < cols && b[idx]) {
+            hit(idx, activeCol);
+            if (!m[17]) o.vy = -o.vy;
+          }
+
+          // Unten raus
+          if (o.y > H + rad) {
+            if (m[2]) {
+              o.y = H - rad; o.vy = -Math.abs(o.vy);
+            } else {
+              balls.splice(i, 1);
+            }
+          }
+        }
+      }
+
+      // Bälle zeichnen
+      x.fillStyle = '#ffffff'; x.shadowBlur = 12; x.shadowColor = activeCol;
+      for (const o of balls) {
+        x.beginPath(); x.arc(o.x, o.y, rad, 0, Math.PI * 2); x.fill();
+      }
+      x.shadowBlur = 0;
+
+      // Game Over / Neustart bei 0 Bällen
+      if (balls.length === 0) {
+        beep(160, 0.25);
+        S = Math.max(0, S - 100);
+        combo = 1;
+        balls = [{ x: p + pw / 2, y: H - 70, vx: spd() * 0.75, vy: -spd() }];
+      }
+
+      // Partikel
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const pt = parts[i];
+        pt.x += pt.vx; pt.y += pt.vy; pt.life--;
+        x.globalAlpha = pt.life / 22;
+        x.fillStyle = pt.col;
+        x.fillRect(pt.x, pt.y, 4, 4);
+        if (pt.life <= 0) parts.splice(i, 1);
+      }
+      x.globalAlpha = 1;
+
+      // Statusleiste aktualisieren
+      const cText = combo > 1 ? ` | x${combo}` : '';
+      document.getElementById('t').textContent = `Lvl ${L} | ${S} Pkt${cText} | HI ${HI}`;
+    }
+
+    loop();
+  </script>
+</body>
+</html>
